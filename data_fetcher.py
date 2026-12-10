@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS done(event_id TEXT PRIMARY KEY);
 """
 
 def db():
-    c = sqlite3.connect(DB, timeout=30); c.row_factory = sqlite3.Row; return c
+    c = sqlite3.connect(DB, timeout=30); c.row_factory = sqlite3.Row
+    try:   # WAL: readers (web requests) and the background writer no longer block each other
+        c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA synchronous=NORMAL"); c.execute("PRAGMA busy_timeout=30000")
+    except sqlite3.OperationalError: pass
+    return c
 
 def init_db():
     with db() as c: c.executescript(SCHEMA)

@@ -39,7 +39,7 @@ def _walk(league, limit):
 
 def refit():
     """Learn the calibration maps from all stored history; called after each data refresh."""
-    cal.CAL.update(cal.fit_from(_walk("all", 1500)[3])); cal.CAL["at"] = time.time()
+    cal.CAL.update(cal.fit_from(_walk("all", 800)[3])); cal.CAL["at"] = time.time()
 
 def _check(recs):
     if len(recs) < 100: return {"error": "Needs at least 100 evaluated matches to test calibration."}
