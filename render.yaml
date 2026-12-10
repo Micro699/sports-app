@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: football-quant
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn main:app --workers 1 --threads 4 --timeout 120
+    envVars:
+      - key: REFRESH_MIN
+        value: "30"
