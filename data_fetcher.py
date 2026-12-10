@@ -1,4 +1,4 @@
-import sqlite3, time, logging, datetime as dt, requests
+import sqlite3, threading, time, logging, datetime as dt, requests
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 DB = "football.db"
@@ -16,12 +16,38 @@ CREATE TABLE IF NOT EXISTS players(event_id TEXT, team_id TEXT, player TEXT, goa
 CREATE TABLE IF NOT EXISTS done(event_id TEXT PRIMARY KEY);
 """
 
-def db():
-    c = sqlite3.connect(DB, timeout=30); c.row_factory = sqlite3.Row
-    try:   # WAL: readers (web requests) and the background writer no longer block each other
-        c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA synchronous=NORMAL"); c.execute("PRAGMA busy_timeout=30000")
-    except sqlite3.OperationalError: pass
-    return c
+_LOCK = threading.RLock(); _CONN = None
+
+def _conn():
+    global _CONN
+    if _CONN is None or _CONN[0] != DB:
+        c = sqlite3.connect(DB, timeout=30, check_same_thread=False); c.row_factory = sqlite3.Row
+        try: c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA synchronous=NORMAL")
+        except sqlite3.OperationalError: pass
+        _CONN = (DB, c)
+    return _CONN[1]
+
+class _Res:
+    def __init__(self, rows): self.rows = rows
+    def fetchall(self): return self.rows
+    def fetchone(self): return self.rows[0] if self.rows else None
+    def __iter__(self): return iter(self.rows)
+
+class _DB:
+    """One shared connection; every statement runs under a lock, so threads can never collide ('database is locked')."""
+    def execute(self, sql, params=()):
+        with _LOCK:
+            cur = _conn().execute(sql, params)
+            return _Res(cur.fetchall() if cur.description else [])
+    def executescript(self, s):
+        with _LOCK: _conn().executescript(s)
+    def commit(self):
+        with _LOCK: _conn().commit()
+    def close(self): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): self.commit()
+
+def db(): return _DB()
 
 def init_db():
     with db() as c: c.executescript(SCHEMA)

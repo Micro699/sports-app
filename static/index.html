@@ -99,7 +99,8 @@ function pager(r){const n=r.pages,c=r.page,S=new Set([1,n,c-1,c,c+1]);let h="",l
   h+=B("Next ›",c+1,c>=n?"dis":"")}
  $("#pg").innerHTML=h+`<div class="mu cnt">Showing ${(c-1)*r.per_page+1}–${Math.min(c*r.per_page,r.total)} of ${r.total} matches</div>`;
  document.querySelectorAll(".pgb").forEach(x=>x.onclick=()=>{PAGE=+x.dataset.p;load();scrollTo({top:0,behavior:"smooth"})})}
-async function load(){
+async function load(){try{await load0()}catch(e){$("#list").innerHTML='<p class="mu">Server is waking up or busy. Retrying…</p>';setTimeout(load,5000)}}
+async function load0(){
  const r=await J(`/api/matches?league=${$("#lg").value}&page=${PAGE}&per_page=25&${range()}`),box=$("#list");box.innerHTML="";
  if(!r.total){$("#pg").innerHTML="";box.innerHTML='<p class="mu">No matches found for this selection. If the competition should have fixtures, its data may still be loading; reload in a minute.</p>';return}
  r.items.forEach(m=>box.appendChild(card(m,m.league)));pager(r)}

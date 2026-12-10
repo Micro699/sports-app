@@ -1,4 +1,5 @@
-import math, itertools
+import math, itertools, time
+_MC = {}
 from datetime import datetime, timezone
 import calibration as cal
 from data_fetcher import db
@@ -84,14 +85,19 @@ def predict(league, eid, lineup=None):
     if not m: return {"error": "Match not found"}
     info = {"home": m["home"], "away": m["away"], "state": m["state"], "date": m["date"]}
     q = "SELECT * FROM matches WHERE state='post' AND hg IS NOT NULL AND ag IS NOT NULL"
-    rows = con.execute(q + " AND league=?", (league,)).fetchall(); pooled = False
-    if len(rows) < 20:   # league baseline not available yet: pool every stored league instead
-        rows = con.execute(q).fetchall(); pooled = True
-    if len(rows) < 20: return {**info, "error": "Insufficient Data (no league baseline loaded yet)"}
-    M = build(rows, datetime.now(timezone.utc)); unk = {"att": 1.0, "def": 1.0, "n": 0, "w": 0, "gf": 0, "ga": 0}
+    hit = _MC.get(league)   # cache the fitted league model for 10 minutes (saves lots of CPU on small servers)
+    if hit and time.time() - hit[0] < 600: rows, pooled, M, rho = hit[1]
+    else:
+        rows = con.execute(q + " AND league=?", (league,)).fetchall(); pooled = False
+        if len(rows) < 20: rows = con.execute(q).fetchall(); pooled = True
+        M = build(rows, datetime.now(timezone.utc)) if len(rows) >= 20 else None
+        rho = fit_rho(rows, M) if M else 0.0
+        if M: _MC[league] = (time.time(), (rows, pooled, M, rho))
+    if M is None: return {**info, "error": "Insufficient Data (no league baseline loaded yet)"}
+    unk = {"att": 1.0, "def": 1.0, "n": 0, "w": 0, "gf": 0, "ga": 0}
     h, a = M["T"].get(m["home_id"], unk), M["T"].get(m["away_id"], unk)   # unknown team = league-average team
     n = min(h["n"], a["n"])
-    lam, mu = rates(M, h, a); g = grid(lam, mu, fit_rho(rows, M))
+    lam, mu = rates(M, h, a); g = grid(lam, mu, rho)
     P = lambda f: sum(p for (i, j), p in g.items() if f(i, j))
     out = {**info, "confidence": "High" if n >= 8 else "Medium" if n >= 5 else "Low", "sample": n, "limited": n < 3, "calibrated": cal.CAL["n"] > 0, "pooled": pooled,
            "xg": {"home": round(lam, 2), "away": round(mu, 2)},

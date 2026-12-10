@@ -33,6 +33,12 @@ def backtest_api():
     if not hit or time.time() - hit[0] > 600: hit = BT[lg] = (time.time(), bt.run(lg))
     return jsonify(hit[1])
 
+@app.get("/api/health")
+def health():
+    with df.db() as c:
+        n, post, done = (c.execute(s).fetchone()[0] for s in ("SELECT COUNT(*) FROM matches", "SELECT COUNT(*) FROM matches WHERE state='post'", "SELECT COUNT(*) FROM done"))
+    return jsonify(matches=n, finished=post, summaries=done, calibration_matches=bt.cal.CAL["n"])
+
 @app.get("/api/leagues")
 def leagues(): return jsonify(df.LEAGUES)
 
