@@ -35,6 +35,7 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:16px}
 @media (max-width:520px){.lbl{display:none}h1{font-size:17px}header{padding:10px 12px}}
 .c>span:first-child{display:block}.safe{margin-top:2px}
 .pill.hot.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.pick.base .pv{opacity:.55}
 </style></head><body>
 <header><h1>⚽ Football <span>Quant</span></h1>
 <div style="display:flex;gap:8px;align-items:center"><a class="pill" href="/backtest" style="text-decoration:none;padding:6px 14px;font-size:13px">📊<span class="lbl"> Backtest</span></a><div class="seg" id="th" role="group" aria-label="Theme"><button data-t="system">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div></header>
@@ -73,7 +74,7 @@ const io=new IntersectionObserver(es=>es.forEach(async e=>{if(!e.isIntersecting)
  const el=e.target,pv=el.querySelector(".pv");
  try{const d=await J(`/api/predict/${el.dataset.lg}/${el.dataset.id}?lite=1`);
   if(d.error){pv.innerHTML=`<span class="warn" style="font-size:15px;font-weight:400">${esc(d.error)}</span>`;return}
-  const [name,p]=pick(d);pv.textContent=name;el.querySelector(".sub").textContent=`Model ${p.prob}% · fair odds ${p.odds} · ${({High:"strong data",Medium:"fair data",Low:"limited data"})[d.confidence]}`;
+  const [name,p]=pick(d);pv.textContent=name;el.querySelector(".sub").textContent=d.limited?`Baseline estimate, little team history yet · ${p.prob}% · fair odds ${p.odds}`:`Model ${p.prob}% · fair odds ${p.odds} · ${({High:"strong data",Medium:"fair data",Low:"limited data"})[d.confidence]}`;if(d.limited)el.querySelector(".pick").classList.add("base");
   const sg=d.goals,sf=[["Over 1.5 goals",sg["over1.5"]],["Under 3.5 goals",sg["under3.5"]]].sort((x,y)=>y[1].prob-x[1].prob)[0];el.querySelector(".safe").textContent=`Safer line: ${sf[0]} · ${sf[1].prob}% · fair ${sf[1].odds} (uncalibrated)`;
   if(d.confidence==="High")el.querySelector(".ribbon").hidden=false}catch(x){pv.textContent="Unavailable"}}),{rootMargin:"200px"});
 function card(m,l){

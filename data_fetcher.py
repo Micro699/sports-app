@@ -90,7 +90,7 @@ def store_summary(con, eid, js):
             con.execute("INSERT OR REPLACE INTO players VALUES(?,?,?,?,?,?)", (eid, r["team"]["id"],
                         p["athlete"]["displayName"], g, s.get("shotsOnTarget"), int(bool(p.get("starter")))))
 
-def refresh_league(league, max_summaries=40, back=120, ahead=3, max_backfill=60):
+def refresh_league(league, max_summaries=40, back=120, ahead=3, max_backfill=120):
     today = dt.date.today(); con = db()
     con.execute("CREATE TABLE IF NOT EXISTS days(league TEXT, day TEXT, PRIMARY KEY(league, day))")
     have = {r[0] for r in con.execute("SELECT day FROM days WHERE league=?", (league,))}
