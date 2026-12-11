@@ -46,17 +46,18 @@ def tune(limit=250):
         for hl in (30.0, 60.0, 120.0):
             for k in (2.0, 4.0, 8.0):
                 p = dict(hl=hl, k=k, w=w); A, _, _, recs = _walk("all", limit, p)
-                if len(recs) < 150: return
+                if len(recs) < 150: return False
                 s = sum(A[x]["br"] / A[x]["n"] for x in A)
                 if p == default: ds = s
                 if bs is None or s < bs: best, bs = p, s
     use = best if ds and bs < ds * 0.995 else default
     pm.PARAMS.update(use); pm._MC.clear()
     _T["info"] = {"params": use, "improvement_pct": round(100 * (1 - bs / ds), 2) if ds else 0.0}
+    return True
 
 def refit():
     """Retune the model (at most every 12h), then learn calibration maps and keep ONLY those that help on held-out matches."""
-    if time.time() - _T["at"] > 12 * 3600: tune(); _T["at"] = time.time()
+    if time.time() - _T["at"] > 12 * 3600 and tune(): _T["at"] = time.time()   # retry every refresh until there is enough data
     pm.load_sot()
     recs = _walk("all", 800)[3]; m = cal.fit_from(recs); c1, c2 = _check(recs, 0.7), _check(recs, 0.5)
     ok = {} if "error" in c1 or "error" in c2 else {a["market"]: a["gain"] > 0.5 and b["gain"] > 0.5 for a, b in zip(c1["markets"], c2["markets"])}
