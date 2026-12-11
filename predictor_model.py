@@ -58,6 +58,16 @@ def grid(l, m, rho, n=10):
     g = {(i, j): pois(i, l) * pois(j, m) * tau(i, j, l, m, rho) for i in range(n) for j in range(n)}
     s = sum(g.values()); return {k: v / s for k, v in g.items()}
 
+def sample_size(m):
+    """Fewest earlier matches among the two teams, from the cached league model (None if no model yet)."""
+    hit = _MC.get(m["league"])
+    if not hit or time.time() - hit[0] >= 600:
+        predict(m["league"], m["event_id"])   # builds and caches the league model
+        hit = _MC.get(m["league"])
+    if not hit: return None
+    T = hit[1][2]["T"]; h, a = T.get(m["home_id"]), T.get(m["away_id"])
+    return min(h["n"], a["n"]) if h and a else 0
+
 def mk(p, note): return {"prob": round(100 * p, 1), "odds": round(1 / p, 2) if p > 0 else None, "note": note}
 def res(i, j): return "1" if i > j else "2" if i < j else "X"
 

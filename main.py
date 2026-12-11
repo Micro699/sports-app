@@ -56,6 +56,34 @@ def matches():
         rows = c.execute(f"SELECT * FROM matches WHERE {w} ORDER BY date, league, event_id LIMIT ? OFFSET ?", args + [per, (page - 1) * per]).fetchall()
     return jsonify(items=[dict(r) for r in rows], total=total, page=page, per_page=per, pages=max(1, -(-total // per)))
 
+HOT = {}
+HOT_MIN = float(os.getenv("HOT_MIN", "60"))   # minimum model probability (%) for a Hot Pick; 60-70% was the best-calibrated band in the backtest
+
+def _top(d):
+    return max(d["x12"]["home"]["prob"], d["x12"]["draw"]["prob"], d["x12"]["away"]["prob"], d["goals"]["over2.5"]["prob"],
+               d["goals"]["under2.5"]["prob"], d["btts"]["yes"]["prob"], d["btts"]["no"]["prob"])
+
+@app.get("/api/hot")
+def hot():
+    """High-confidence picks for the chosen day: model pick >= HOT_MIN % and both teams have 8+ earlier matches, strongest first."""
+    q = request.args; lg = q.get("league", "all"); fmt = "%Y-%m-%dT%H:%MZ"
+    start = q.get("from") or datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00Z")
+    end = q.get("to") or (datetime.strptime(start, fmt) + timedelta(days=1)).strftime(fmt)
+    key = (lg, start, end); hit = HOT.get(key)
+    if not hit or time.time() - hit[0] > 300:
+        sql, args = "SELECT * FROM matches WHERE state IN ('pre','in') AND date>=? AND date<?", [start, end]
+        if lg != "all": sql += " AND league=?"; args.append(lg)
+        with df.db() as c: rows = c.execute(sql + " ORDER BY date", args).fetchall()
+        ranked = []
+        for r in rows:
+            n = pm.sample_size(r)
+            if n is None or n < 8: continue
+            d = pm.predict(r["league"], r["event_id"])
+            if "error" not in d and _top(d) >= HOT_MIN: ranked.append((_top(d), dict(r)))
+        ranked.sort(key=lambda x: -x[0])
+        hit = HOT[key] = (time.time(), [{**r, "rank": i + 1, "hot_prob": p} for i, (p, r) in enumerate(ranked[:25])])
+    return jsonify(items=hit[1], total=len(hit[1]), page=1, pages=1, per_page=25, min_prob=HOT_MIN)
+
 @app.get("/api/predict/<league>/<eid>")
 def predict(league, eid):
     lu = None

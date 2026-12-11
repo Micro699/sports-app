@@ -34,12 +34,13 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:16px}
 .cal{margin-left:auto;position:relative;display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 14px;border-radius:99px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer;font-weight:600}.cal.on{background:var(--ac);color:var(--on);border-color:var(--ac)}.cal input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 @media (max-width:520px){.lbl{display:none}h1{font-size:17px}header{padding:10px 12px}}
 .c>span:first-child{display:block}.safe{margin-top:2px}
+.pill.hot.on{background:var(--hot);border-color:var(--hot);color:#fff}
 </style></head><body>
 <header><h1>⚽ Football <span>Quant</span></h1>
 <div style="display:flex;gap:8px;align-items:center"><a class="pill" href="/backtest" style="text-decoration:none;padding:6px 14px;font-size:13px">📊<span class="lbl"> Backtest</span></a><div class="seg" id="th" role="group" aria-label="Theme"><button data-t="system">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div></header>
 <main><h2>Football Predictions</h2>
 <div class="bar"><select id="lg" aria-label="Competition"></select></div>
-<div class="bar" id="fl"><button class="pill on" data-f="all">All</button><button class="pill" data-f="today">Today</button><button class="pill" data-f="tomorrow">Tomorrow</button><label class="cal" id="cal" title="Pick a date"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span id="calt"></span><input type="date" id="dp" aria-label="Choose a date"></label></div>
+<div class="bar" id="fl"><button class="pill on" data-f="all">All</button><button class="pill" data-f="today">Today</button><button class="pill" data-f="tomorrow">Tomorrow</button><button class="pill hot" id="hot">🔥 Hot Picks</button><label class="cal" id="cal" title="Pick a date"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span id="calt"></span><input type="date" id="dp" aria-label="Choose a date"></label></div>
 <div id="list"><p class="mu">Loading…</p></div><nav id="pg" class="pg" aria-label="Pages"></nav></main>
 <footer>Model probabilities from ESPN public data. Not betting advice; no outcome is guaranteed.</footer>
 <script>
@@ -57,7 +58,7 @@ function pick(d){const x=d.x12,g=d.goals,b=d.btts;
 function render(d){
  if(d.error)return `<p class="warn">${esc(d.error)}</p>`;
  const x=d.x12,g=d.goals,sc=t=>t.players.length?t.players.map(p=>`<div class="c" title="${esc(p.note)}"><span class="mu">${esc(p.player)}</span><b>${p.prob}%</b><span class="mu">fair ${p.odds}</span></div>`).join(""):`<span class="warn">${t.status}</span>`;
- return `<div class="p"><p><span class="badge">Confidence: ${d.confidence} (n=${d.sample})${d.calibrated&&d.calibrated.length?" · calibrated: "+d.calibrated.join(", "):""}</span> <span class="mu">xG ${d.xg.home}–${d.xg.away} · form ${d.form.home} / ${d.form.away}</span></p>
+ return `<div class="p"><p><span class="badge">Data: ${d.confidence} (n=${d.sample})${d.calibrated&&d.calibrated.length?" · calibrated: "+d.calibrated.join(", "):""}</span> <span class="mu">xG ${d.xg.home}–${d.xg.away} · form ${d.form.home} / ${d.form.away}</span></p>
  ${d.limited?`<p class="warn">Limited team history (n=${d.sample}): this estimate leans mostly on league averages and home advantage.</p>`:""}<h3>1X2 &amp; fair odds</h3><div class="pb"><i style="width:${x.home.prob}%;background:var(--ac)"></i><i style="width:${x.draw.prob}%;background:var(--mu)"></i><i style="width:${x.away.prob}%;background:var(--ok)"></i></div>
  <div class="g">${cell("Home",x.home)}${cell("Draw",x.draw)}${cell("Away",x.away)}</div>
  <h3>Halftime / Fulltime</h3>${d.htft.label?`<div class="g"><div class="c" title="${esc(d.htft.note)}"><span class="mu">${d.htft.label}</span>${pc(d.htft)}</div></div>`:'<span class="warn">Data Unavailable</span>'}
@@ -72,7 +73,7 @@ const io=new IntersectionObserver(es=>es.forEach(async e=>{if(!e.isIntersecting)
  const el=e.target,pv=el.querySelector(".pv");
  try{const d=await J(`/api/predict/${el.dataset.lg}/${el.dataset.id}?lite=1`);
   if(d.error){pv.innerHTML=`<span class="warn" style="font-size:15px;font-weight:400">${esc(d.error)}</span>`;return}
-  const [name,p]=pick(d);pv.textContent=name;el.querySelector(".sub").textContent=`Model ${p.prob}% · fair odds ${p.odds} · confidence ${d.confidence}${d.limited?" · limited team data":""}`;
+  const [name,p]=pick(d);pv.textContent=name;el.querySelector(".sub").textContent=`Model ${p.prob}% · fair odds ${p.odds} · ${({High:"strong data",Medium:"fair data",Low:"limited data"})[d.confidence]}`;
   const sg=d.goals,sf=[["Over 1.5 goals",sg["over1.5"]],["Under 3.5 goals",sg["under3.5"]]].sort((x,y)=>y[1].prob-x[1].prob)[0];el.querySelector(".safe").textContent=`Safer line: ${sf[0]} · ${sf[1].prob}% · fair ${sf[1].odds} (uncalibrated)`;
   if(d.confidence==="High")el.querySelector(".ribbon").hidden=false}catch(x){pv.textContent="Unavailable"}}),{rootMargin:"200px"});
 function card(m,l){
@@ -80,13 +81,13 @@ function card(m,l){
  const live=m.state==="in",done=m.state==="post",d=new Date(m.date);
  const when=live?`<span class="live">● LIVE ${esc(m.clock||"")}</span>`:d.toLocaleString([], {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
  const lg=id=>`<img src="https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
- el.innerHTML=`<span class="ribbon" hidden>HIGH CONFIDENCE</span><div class="when">${when}</div><div class="lgn">${esc(LG[l]||l)}</div>
+ el.innerHTML=`<span class="ribbon" hidden>STRONG DATA</span>${m.rank?`<div class="mu">🔥 Hot pick #${m.rank}</div>`:""}<div class="when">${when}</div><div class="lgn">${esc(LG[l]||l)}</div>
  <div class="teams"><span class="n r">${esc(m.home)}</span>${lg(m.home_id)}<span class="dash">${done||live?`${m.hg??0}-${m.ag??0}`:"-"}</span>${lg(m.away_id)}<span class="n">${esc(m.away)}</span></div>
  ${done?'<div class="pick"><div class="pv" style="font-size:16px">Full time</div></div>':`<div class="pick"><div class="mu">${esc(m.home)} vs ${esc(m.away)} Prediction</div><div class="pv">Calculating…</div><div class="mu sub"></div><div class="mu safe"></div><a href="#" class="det">Detail ›</a></div><div class="body"></div>`}`;
  const a=el.querySelector(".det");if(a)a.onclick=async ev=>{ev.preventDefault();const b=el.querySelector(".body");
   if(b.innerHTML){b.innerHTML="";return}b.innerHTML='<p class="mu">Computing…</p>';b.innerHTML=render(await J(`/api/predict/${l}/${m.event_id}`))};
  if(!done)io.observe(el);return el}
-let PAGE=1,DATE="";
+let PAGE=1,DATE="",HOT=false;
 function range(){const s=new Date();s.setHours(0,0,0,0);const z=d=>d.toISOString().slice(0,16)+"Z",D=864e5;let a=s,b=null;
  if(FILTER==="today")b=new Date(s.getTime()+D);
  if(FILTER==="date"){const[y,m,d]=DATE.split("-").map(Number);a=new Date(y,m-1,d);b=new Date(y,m-1,d+1)}
@@ -101,13 +102,19 @@ function pager(r){const n=r.pages,c=r.page,S=new Set([1,n,c-1,c,c+1]);let h="",l
  document.querySelectorAll(".pgb").forEach(x=>x.onclick=()=>{PAGE=+x.dataset.p;load();scrollTo({top:0,behavior:"smooth"})})}
 async function load(){try{await load0()}catch(e){$("#list").innerHTML='<p class="mu">Server is waking up or busy. Retrying…</p>';setTimeout(load,5000)}}
 async function load0(){
- const r=await J(`/api/matches?league=${$("#lg").value}&page=${PAGE}&per_page=25&${range()}`),box=$("#list");box.innerHTML="";
- if(!r.total){$("#pg").innerHTML="";box.innerHTML='<p class="mu">No matches found for this selection. If the competition should have fixtures, its data may still be loading; reload in a minute.</p>';return}
- r.items.forEach(m=>box.appendChild(card(m,m.league)));pager(r)}
-document.querySelectorAll("#fl .pill").forEach(b=>b.onclick=()=>{FILTER=b.dataset.f;PAGE=1;$("#dp").value="";$("#cal").classList.remove("on");$("#calt").textContent="";document.querySelectorAll("#fl .pill").forEach(x=>x.classList.toggle("on",x===b));load()});
+ const box=$("#list");if(HOT)box.innerHTML='<p class="mu">Finding the strongest picks…</p>';
+ const r=await J(HOT?`/api/hot?league=${$("#lg").value}&${range()}`:`/api/matches?league=${$("#lg").value}&page=${PAGE}&per_page=25&${range()}`);box.innerHTML="";
+ if(!r.total){$("#pg").innerHTML="";box.innerHTML=HOT?`<p class="mu">No hot picks for this day. A hot pick needs a model pick of ${r.min_prob}% or more and 8+ earlier matches for both teams.</p>`:'<p class="mu">No matches found for this selection. If the competition should have fixtures, its data may still be loading; reload in a minute.</p>';return}
+ if(HOT)box.innerHTML=`<p class="mu">${r.total} high-confidence pick${r.total>1?"s":""} for this day: model probability ${r.min_prob}%+ and strong data (8+ earlier matches per team). Strongest first. These are leanings, not guarantees.</p>`;
+ r.items.forEach(m=>box.appendChild(card(m,m.league)));if(HOT)$("#pg").innerHTML="";else pager(r)}
+document.querySelectorAll("#fl .pill[data-f]").forEach(b=>b.onclick=()=>{FILTER=b.dataset.f;PAGE=1;$("#dp").value="";$("#cal").classList.remove("on");$("#calt").textContent="";document.querySelectorAll("#fl .pill[data-f]").forEach(x=>x.classList.toggle("on",x===b));load()});
+$("#hot").onclick=()=>{HOT=!HOT;PAGE=1;$("#hot").classList.toggle("on",HOT);document.querySelector('[data-f="all"]').hidden=HOT;
+ if(HOT&&FILTER==="all")FILTER="today";
+ if(!HOT){FILTER="all";$("#dp").value="";$("#cal").classList.remove("on");$("#calt").textContent=""}
+ document.querySelectorAll("#fl .pill[data-f]").forEach(x=>x.classList.toggle("on",x.dataset.f===FILTER));load()};
 $("#dp").onclick=e=>{try{e.target.showPicker()}catch(x){}};
 $("#dp").onchange=e=>{if(!e.target.value)return;DATE=e.target.value;FILTER="date";PAGE=1;
- document.querySelectorAll("#fl .pill").forEach(x=>x.classList.remove("on"));$("#cal").classList.add("on");
+ document.querySelectorAll("#fl .pill[data-f]").forEach(x=>x.classList.remove("on"));$("#cal").classList.add("on");
  const[y,m,d]=DATE.split("-").map(Number);$("#calt").textContent=new Date(y,m-1,d).toLocaleDateString([], {day:"numeric",month:"short"});load()};
 (async()=>{LG=await J("/api/leagues");$("#lg").innerHTML='<option value="all">All competitions</option>'+Object.entries(LG).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");$("#lg").value="all";$("#lg").onchange=()=>{PAGE=1;load()};load()})();
 </script></body></html>
