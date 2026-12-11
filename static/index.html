@@ -35,7 +35,7 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:16px}
 @media (max-width:520px){.lbl{display:none}h1{font-size:17px}header{padding:10px 12px}}
 .c>span:first-child{display:block}.safe{margin-top:2px}
 .pill.hot.on{background:var(--hot);border-color:var(--hot);color:#fff}
-.pick.base .pv{opacity:.55}
+.opt{display:flex;justify-content:space-between;gap:10px;text-align:left;font-size:14px;padding:6px 2px;border-top:1px solid var(--bd)}.opt.top{font-weight:700;color:var(--tx)}.opt span:last-child{white-space:nowrap}
 </style></head><body>
 <header><h1>⚽ Football <span>Quant</span></h1>
 <div style="display:flex;gap:8px;align-items:center"><a class="pill" href="/backtest" style="text-decoration:none;padding:6px 14px;font-size:13px">📊<span class="lbl"> Backtest</span></a><div class="seg" id="th" role="group" aria-label="Theme"><button data-t="system">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div></header>
@@ -58,18 +58,20 @@ function pick(d,t){const x=d.x12,g=d.goals,b=d.btts,H=d.home,A=d.away,u=l=>l===2
  const S={x12:[[`${H} win`,x.home],["Draw",x.draw],[`${A} win`,x.away]],
   ou:[1.5,2.5,3.5].flatMap(l=>[[`Over ${l} goals`+u(l),g["over"+l]],[`Under ${l} goals`+u(l),g["under"+l]]]),
   btts:[["BTTS: Yes",b.yes],["BTTS: No",b.no]],
-  dc:d.dc?[[`${H} or Draw`,d.dc["1X"]],[`${A} or Draw`,d.dc["X2"]],[`${H} or ${A}`,d.dc["12"]]]:[],
-  htft:d.htft&&d.htft.label?[[`HT/FT: ${d.htft.label}`,d.htft]]:[]};
+  dc:d.dc?[[`${H} or Draw (1X)`,d.dc["1X"]],[`${A} or Draw (X2)`,d.dc["X2"]],[`${H} or ${A} (12)`,d.dc["12"]]]:[],
+  htft:d.htft&&d.htft.top?d.htft.top.map(x=>[`HT/FT: ${x.label}`,x]):[]};
  S.all=[...S.x12,...S.ou.filter(a=>a[0].indexOf("uncal")<0),...S.btts];
- const c=S[t]||S.all;return c.length?c.slice().sort((p,q)=>q[1].prob-p[1].prob)[0]:null}
-function showPick(el){const d=el._d;if(!d)return;const pv=el.querySelector(".pv"),t=$("#bt").value,r=pick(d,t);
+ const c=S[t]||S.all;return c.length?c.slice().sort((p,q)=>q[1].prob-p[1].prob):null}
+function showPick(el){const d=el._d;if(!d)return;const pv=el.querySelector(".pv"),t=$("#bt").value,L=pick(d,t),r=L&&L[0];
  el.querySelector(".ribbon").hidden=d.confidence!=="High";
  if(!r){pv.textContent="Data Unavailable";el.querySelector(".sub").textContent="";el.querySelector(".safe").textContent="";return}
  const [name,p]=r;pv.textContent=name;
  el.querySelector(".sub").textContent=d.limited?`Baseline estimate, little team history yet · ${p.prob}% · fair odds ${p.odds}`:`Model ${p.prob}% · fair odds ${p.odds} · ${({High:"strong data",Medium:"fair data",Low:"limited data"})[d.confidence]}`;
  el.querySelector(".pick").classList.toggle("base",!!d.limited);
  const sg=d.goals,sf=[["Over 1.5 goals",sg["over1.5"]],["Under 3.5 goals",sg["under3.5"]]].sort((x,y)=>y[1].prob-x[1].prob)[0];
- el.querySelector(".safe").textContent=t==="all"?`Safer line: ${sf[0]} · ${sf[1].prob}% · fair ${sf[1].odds} (uncalibrated)`:""}
+ const sfe=el.querySelector(".safe");
+ if(t==="all")sfe.textContent=`Safer line: ${sf[0]} · ${sf[1].prob}% · fair ${sf[1].odds} (uncalibrated)`;
+ else sfe.innerHTML=L.map(([n,o],i)=>`<div class="opt${i?"":" top"}"><span>${esc(n)}</span><span><b>${o.prob}%</b> · ${o.odds}</span></div>`).join("")}
 function render(d){
  if(d.error)return `<p class="warn">${esc(d.error)}</p>`;
  const x=d.x12,g=d.goals,sc=t=>t.players.length?t.players.map(p=>`<div class="c" title="${esc(p.note)}"><span class="mu">${esc(p.player)}</span><b>${p.prob}%</b><span class="mu">fair ${p.odds}</span></div>`).join(""):`<span class="warn">${t.status}</span>`;

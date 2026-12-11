@@ -151,6 +151,7 @@ def predict(league, eid, lineup=None):
             d[k] = d.get(k, 0) + pois(h1, lam * f) * pois(a1, mu * f) * pois(h2, lam * (1 - f)) * pois(a2, mu * (1 - f))
         s = sum(d.values()); k = max(d, key=d.get); nm = {"1": "Home", "X": "Draw", "2": "Away"}
         out["htft"] = {"label": f"{nm[k[0]]} / {nm[k[1]]}", **mk(d[k] / s, f"League first-half goal share {f:.0%}, applied to both teams' expected goals.")}
+        out["htft"]["top"] = [{"label": f"{nm[a]} / {nm[b]}", **mk(v / s, "Half-time/full-time combination.")} for (a, b), v in sorted(d.items(), key=lambda t: -t[1])[:5]]
     A, B = team_avgs(con, m["home_id"]), team_avgs(con, m["away_id"])
     out["corners"] = out["cards"] = "Data Unavailable"
     if None not in (A["c"], A["ca"], B["c"], B["ca"]):
