@@ -137,6 +137,11 @@ def predict(league, eid, lineup=None):
         out["goals"][f"over{x}"] = mk(p, tot); out["goals"][f"under{x}"] = mk(1 - p, tot)
     py = cal.binary("btts", P(lambda i, j: i > 0 and j > 0))
     out["btts"] = {"yes": mk(py, "Both attack/defence ratings imply scoring chances for each side."), "no": mk(1 - py, "Complement of BTTS Yes.")}
+    out["dc"] = {"1X": mk(c3[0] + c3[1], "Home win or draw (same as Home +0.5 Asian handicap)."),
+                 "X2": mk(c3[1] + c3[2], "Away win or draw (same as Away +0.5 Asian handicap)."),
+                 "12": mk(c3[0] + c3[2], "Either team wins (no draw).")}
+    out["combo"] = {"home_btts": mk(P(lambda i, j: i > j and j > 0), "Home win and both teams score (raw model)."),
+                    "away_btts": mk(P(lambda i, j: i < j and i > 0), "Away win and both teams score (raw model).")}
     hts = [r for r in rows if r["hth"] is not None and r["hta"] is not None]
     out["htft"] = "Data Unavailable"
     if len(hts) >= 20:

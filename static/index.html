@@ -40,7 +40,7 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:16px}
 <header><h1>⚽ Football <span>Quant</span></h1>
 <div style="display:flex;gap:8px;align-items:center"><a class="pill" href="/backtest" style="text-decoration:none;padding:6px 14px;font-size:13px">📊<span class="lbl"> Backtest</span></a><div class="seg" id="th" role="group" aria-label="Theme"><button data-t="system">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div></header>
 <main><h2>Football Predictions</h2>
-<div class="bar"><select id="lg" aria-label="Competition"></select></div>
+<div class="bar"><select id="lg" aria-label="Competition"></select><select id="bt" aria-label="Bet type"><option value="all">All betting tips</option><option value="x12">1X2</option><option value="ou">Over/Under</option><option value="btts">BTTS</option><option value="htft">HT/FT</option><option value="dc">Double Chance</option></select></div>
 <div class="bar" id="fl"><button class="pill on" data-f="all">All</button><button class="pill" data-f="today">Today</button><button class="pill" data-f="tomorrow">Tomorrow</button><button class="pill hot" id="hot">🔥 Hot Picks</button><label class="cal" id="cal" title="Pick a date"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span id="calt"></span><input type="date" id="dp" aria-label="Choose a date"></label></div>
 <div id="list"><p class="mu">Loading…</p></div><nav id="pg" class="pg" aria-label="Pages"></nav></main>
 <footer>Model probabilities from ESPN public data. Not betting advice; no outcome is guaranteed.</footer>
@@ -54,8 +54,22 @@ theme(saved);document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>th
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pc=x=>x?`<b>${x.prob}%</b><span class="mu">fair ${x.odds??"—"}</span>`:"Data Unavailable";
 const cell=(l,x)=>`<div class="c" title="${esc(x?.note||"")}"><span class="mu">${l}</span>${pc(x)}</div>`;
-function pick(d){const x=d.x12,g=d.goals,b=d.btts;
- return [[`${d.home} win`,x.home],["Draw",x.draw],[`${d.away} win`,x.away],["Over 2.5 goals",g["over2.5"]],["Under 2.5 goals",g["under2.5"]],["BTTS: Yes",b.yes],["BTTS: No",b.no]].sort((p,q)=>q[1].prob-p[1].prob)[0]}
+function pick(d,t){const x=d.x12,g=d.goals,b=d.btts,H=d.home,A=d.away,u=l=>l===2.5?"":" (uncalibrated)";
+ const S={x12:[[`${H} win`,x.home],["Draw",x.draw],[`${A} win`,x.away]],
+  ou:[1.5,2.5,3.5].flatMap(l=>[[`Over ${l} goals`+u(l),g["over"+l]],[`Under ${l} goals`+u(l),g["under"+l]]]),
+  btts:[["BTTS: Yes",b.yes],["BTTS: No",b.no]],
+  dc:d.dc?[[`${H} or Draw`,d.dc["1X"]],[`${A} or Draw`,d.dc["X2"]],[`${H} or ${A}`,d.dc["12"]]]:[],
+  htft:d.htft&&d.htft.label?[[`HT/FT: ${d.htft.label}`,d.htft]]:[]};
+ S.all=[...S.x12,...S.ou.filter(a=>a[0].indexOf("uncal")<0),...S.btts];
+ const c=S[t]||S.all;return c.length?c.slice().sort((p,q)=>q[1].prob-p[1].prob)[0]:null}
+function showPick(el){const d=el._d;if(!d)return;const pv=el.querySelector(".pv"),t=$("#bt").value,r=pick(d,t);
+ el.querySelector(".ribbon").hidden=d.confidence!=="High";
+ if(!r){pv.textContent="Data Unavailable";el.querySelector(".sub").textContent="";el.querySelector(".safe").textContent="";return}
+ const [name,p]=r;pv.textContent=name;
+ el.querySelector(".sub").textContent=d.limited?`Baseline estimate, little team history yet · ${p.prob}% · fair odds ${p.odds}`:`Model ${p.prob}% · fair odds ${p.odds} · ${({High:"strong data",Medium:"fair data",Low:"limited data"})[d.confidence]}`;
+ el.querySelector(".pick").classList.toggle("base",!!d.limited);
+ const sg=d.goals,sf=[["Over 1.5 goals",sg["over1.5"]],["Under 3.5 goals",sg["under3.5"]]].sort((x,y)=>y[1].prob-x[1].prob)[0];
+ el.querySelector(".safe").textContent=t==="all"?`Safer line: ${sf[0]} · ${sf[1].prob}% · fair ${sf[1].odds} (uncalibrated)`:""}
 function render(d){
  if(d.error)return `<p class="warn">${esc(d.error)}</p>`;
  const x=d.x12,g=d.goals,sc=t=>t.players.length?t.players.map(p=>`<div class="c" title="${esc(p.note)}"><span class="mu">${esc(p.player)}</span><b>${p.prob}%</b><span class="mu">fair ${p.odds}</span></div>`).join(""):`<span class="warn">${t.status}</span>`;
@@ -64,6 +78,7 @@ function render(d){
  <div class="g">${cell("Home",x.home)}${cell("Draw",x.draw)}${cell("Away",x.away)}</div>
  <h3>Halftime / Fulltime</h3>${d.htft.label?`<div class="g"><div class="c" title="${esc(d.htft.note)}"><span class="mu">${d.htft.label}</span>${pc(d.htft)}</div></div>`:'<span class="warn">Data Unavailable</span>'}
  <h3>Goals</h3><div class="g">${cell("Over 2.5",g["over2.5"])}${cell("Under 2.5",g["under2.5"])}${cell("BTTS Yes",d.btts.yes)}${cell("BTTS No",d.btts.no)}${cell("Over 1.5",g["over1.5"])}${cell("Over 3.5",g["over3.5"])}</div>
+ ${d.dc?`<h3>Double chance &amp; combos</h3><div class="g">${cell(esc(d.home)+" or Draw",d.dc["1X"])}${cell(esc(d.away)+" or Draw",d.dc["X2"])}${cell("Either wins",d.dc["12"])}${cell("Home win &amp; BTTS",d.combo.home_btts)}${cell("Away win &amp; BTTS",d.combo.away_btts)}</div><p class="mu">Home or Draw and Away or Draw equal the +0.5 Asian handicap on that team.</p>`:""}
  <h3>Set pieces &amp; discipline</h3><div class="g">${d.corners.mean?`<div class="c" title="${esc(d.corners.note)}"><span class="mu">Corners</span><b>${d.corners.low}–${d.corners.high}</b><span class="mu">mean ${d.corners.mean}</span></div>`:'<div class="c"><span class="mu">Corners</span>Data Unavailable</div>'}
  ${d.cards.yellows?`<div class="c" title="${esc(d.cards.note)}"><span class="mu">Yellows</span><b>${d.cards.yellows}</b></div><div class="c"><span class="mu">Red card risk</span><b>${d.cards.red_risk}%</b></div>`:'<div class="c"><span class="mu">Cards</span>Data Unavailable</div>'}</div>
  <h3>Anytime scorers · ${esc(d.home)}</h3><div class="g">${sc(d.scorers.home)}</div>${d.scorers.home.players.length?`<p class="mu">${d.scorers.home.status}</p>`:""}
@@ -74,9 +89,7 @@ const io=new IntersectionObserver(es=>es.forEach(async e=>{if(!e.isIntersecting)
  const el=e.target,pv=el.querySelector(".pv");
  try{const d=await J(`/api/predict/${el.dataset.lg}/${el.dataset.id}?lite=1`);
   if(d.error){pv.innerHTML=`<span class="warn" style="font-size:15px;font-weight:400">${esc(d.error)}</span>`;return}
-  const [name,p]=pick(d);pv.textContent=name;el.querySelector(".sub").textContent=d.limited?`Baseline estimate, little team history yet · ${p.prob}% · fair odds ${p.odds}`:`Model ${p.prob}% · fair odds ${p.odds} · ${({High:"strong data",Medium:"fair data",Low:"limited data"})[d.confidence]}`;if(d.limited)el.querySelector(".pick").classList.add("base");
-  const sg=d.goals,sf=[["Over 1.5 goals",sg["over1.5"]],["Under 3.5 goals",sg["under3.5"]]].sort((x,y)=>y[1].prob-x[1].prob)[0];el.querySelector(".safe").textContent=`Safer line: ${sf[0]} · ${sf[1].prob}% · fair ${sf[1].odds} (uncalibrated)`;
-  if(d.confidence==="High")el.querySelector(".ribbon").hidden=false}catch(x){pv.textContent="Unavailable"}}),{rootMargin:"200px"});
+  el._d=d;showPick(el)}catch(x){pv.textContent="Unavailable"}}),{rootMargin:"200px"});
 function card(m,l){
  const el=document.createElement("article");el.className="m";el.dataset.date=m.date;el.dataset.id=m.event_id;el.dataset.lg=l;
  const live=m.state==="in",done=m.state==="post",d=new Date(m.date);
@@ -109,6 +122,7 @@ async function load0(){
  if(HOT)box.innerHTML=`<p class="mu">${r.total} high-confidence pick${r.total>1?"s":""} for this day: model probability ${r.min_prob}%+ and strong data (8+ earlier matches per team). Strongest first. These are leanings, not guarantees.</p>`;
  r.items.forEach(m=>box.appendChild(card(m,m.league)));if(HOT)$("#pg").innerHTML="";else pager(r)}
 document.querySelectorAll("#fl .pill[data-f]").forEach(b=>b.onclick=()=>{FILTER=b.dataset.f;PAGE=1;$("#dp").value="";$("#cal").classList.remove("on");$("#calt").textContent="";document.querySelectorAll("#fl .pill[data-f]").forEach(x=>x.classList.toggle("on",x===b));load()});
+$("#bt").onchange=()=>document.querySelectorAll(".m").forEach(showPick);
 $("#hot").onclick=()=>{HOT=!HOT;PAGE=1;$("#hot").classList.toggle("on",HOT);document.querySelector('[data-f="all"]').hidden=HOT;
  if(HOT&&FILTER==="all")FILTER="today";
  if(!HOT){FILTER="all";$("#dp").value="";$("#cal").classList.remove("on");$("#calt").textContent=""}
