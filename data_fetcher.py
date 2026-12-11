@@ -1,7 +1,7 @@
-import sqlite3, threading, time, logging, datetime as dt, requests
+import os, sqlite3, threading, time, logging, datetime as dt, requests
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
-DB = "football.db"
+DB = os.getenv("DB_PATH", "football.db")   # point DB_PATH at a persistent disk (e.g. /data/football.db) to keep data across deploys
 LEAGUES = {"eng.1": "Premier League", "esp.1": "La Liga", "ger.1": "Bundesliga", "ita.1": "Serie A",
            "fra.1": "Ligue 1", "usa.1": "MLS", "ned.1": "Eredivisie", "por.1": "Primeira Liga",
            "uefa.champions": "Champions League", "uefa.europa": "Europa League",
@@ -21,6 +21,7 @@ _LOCK = threading.RLock(); _CONN = None
 def _conn():
     global _CONN
     if _CONN is None or _CONN[0] != DB:
+        os.makedirs(os.path.dirname(DB) or ".", exist_ok=True)
         c = sqlite3.connect(DB, timeout=30, check_same_thread=False); c.row_factory = sqlite3.Row
         try: c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA synchronous=NORMAL")
         except sqlite3.OperationalError: pass

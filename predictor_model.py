@@ -4,24 +4,38 @@ from datetime import datetime, timezone
 import calibration as cal
 from data_fetcher import db
 
-K = 4          # shrinkage prior (games) toward league average
-HALF_LIFE = 60.0
 
 def pois(k, l): return math.exp(-l) * l ** k / math.factorial(k)
 def _dt(s): return datetime.fromisoformat(s.replace("Z", "+00:00"))
 def tau(i, j, l, m, r):
     return {(0, 0): 1 - l * m * r, (0, 1): 1 + l * r, (1, 0): 1 + m * r, (1, 1): 1 - r}.get((i, j), 1.0)
 
-def build(rows, now):
-    xi = math.log(2) / HALF_LIFE; T = {}; sh = sa = sw = 0
+PARAMS = {"hl": 60.0, "k": 4.0, "w": 0.0}   # decay half-life (days), shrinkage (games), shots blend; tuned by backtest.tune()
+SOT = {}; CONV = [0.0]
+
+def load_sot():
+    """Shots on target per (event, team) plus the league-wide goals-per-shot-on-target rate."""
+    rows = db().execute("SELECT s.event_id e, s.team_id t, s.sot v, m.hg, m.ag, m.home_id FROM team_stats s "
+                        "JOIN matches m ON m.event_id = s.event_id WHERE s.sot IS NOT NULL AND m.hg IS NOT NULL").fetchall()
+    new = {}; g = sh = 0.0
     for r in rows:
-        w = math.exp(-xi * max((now - _dt(r["date"])).days, 0))
-        sh += w * r["hg"]; sa += w * r["ag"]; sw += w
-        for tid, gf, ga in ((r["home_id"], r["hg"], r["ag"]), (r["away_id"], r["ag"], r["hg"])):
+        new[(r["e"], r["t"])] = r["v"]; g += r["hg"] if r["t"] == r["home_id"] else r["ag"]; sh += r["v"]
+    SOT.clear(); SOT.update(new); CONV[0] = g / sh if sh else 0.0
+
+def build(rows, now, params=None):
+    P = params or PARAMS; xi = math.log(2) / P["hl"]; T = {}; sh = sa = sw = 0
+    for r in rows:
+        w = math.exp(-xi * max((now - _dt(r["date"])).days, 0)); hg, ag = r["hg"], r["ag"]
+        if P["w"] > 0 and CONV[0]:   # blend real goals with a shots-on-target estimate (steadier than goals alone)
+            s1, s2 = SOT.get((r["event_id"], r["home_id"])), SOT.get((r["event_id"], r["away_id"]))
+            if s1 is not None and s2 is not None:
+                hg = (1 - P["w"]) * hg + P["w"] * CONV[0] * s1; ag = (1 - P["w"]) * ag + P["w"] * CONV[0] * s2
+        sh += w * hg; sa += w * ag; sw += w
+        for tid, gf, ga in ((r["home_id"], hg, ag), (r["away_id"], ag, hg)):
             d = T.setdefault(tid, dict(w=0, gf=0, ga=0, n=0)); d["w"] += w; d["gf"] += w * gf; d["ga"] += w * ga; d["n"] += 1
     LH, LA = sh / sw, sa / sw; LG = (LH + LA) / 2
     for d in T.values():
-        s = d["n"] / (d["n"] + K)
+        s = d["n"] / (d["n"] + P["k"])
         d["att"] = 1 + s * (d["gf"] / d["w"] / LG - 1); d["def"] = 1 + s * (d["ga"] / d["w"] / LG - 1)
     return dict(T=T, LG=LG, HA=math.sqrt(LH / LA))
 
@@ -99,7 +113,7 @@ def predict(league, eid, lineup=None):
     n = min(h["n"], a["n"])
     lam, mu = rates(M, h, a); g = grid(lam, mu, rho)
     P = lambda f: sum(p for (i, j), p in g.items() if f(i, j))
-    out = {**info, "confidence": "High" if n >= 8 else "Medium" if n >= 5 else "Low", "sample": n, "limited": n < 3, "calibrated": cal.CAL["n"] > 0, "pooled": pooled,
+    out = {**info, "confidence": "High" if n >= 8 else "Medium" if n >= 5 else "Low", "sample": n, "limited": n < 3, "calibrated": cal.applied(), "pooled": pooled,
            "xg": {"home": round(lam, 2), "away": round(mu, 2)},
            "form": {"home": form(con, m["home_id"]), "away": form(con, m["away_id"])}}
     ev = lambda p: f"Expected goals {lam:.2f}-{mu:.2f} from time-decayed attack/defence ratings."

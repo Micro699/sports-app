@@ -7,3 +7,9 @@ services:
     envVars:
       - key: REFRESH_MIN
         value: "30"
+    # To keep data across deploys (needs a paid plan with a disk):
+    # disk:
+    #   name: data
+    #   mountPath: /data
+    #   sizeGB: 1
+    # then add env var  DB_PATH = /data/football.db

@@ -57,7 +57,7 @@ function pick(d){const x=d.x12,g=d.goals,b=d.btts;
 function render(d){
  if(d.error)return `<p class="warn">${esc(d.error)}</p>`;
  const x=d.x12,g=d.goals,sc=t=>t.players.length?t.players.map(p=>`<div class="c" title="${esc(p.note)}"><span class="mu">${esc(p.player)}</span><b>${p.prob}%</b><span class="mu">fair ${p.odds}</span></div>`).join(""):`<span class="warn">${t.status}</span>`;
- return `<div class="p"><p><span class="badge">Confidence: ${d.confidence} (n=${d.sample})${d.calibrated?" · calibrated":""}</span> <span class="mu">xG ${d.xg.home}–${d.xg.away} · form ${d.form.home} / ${d.form.away}</span></p>
+ return `<div class="p"><p><span class="badge">Confidence: ${d.confidence} (n=${d.sample})${d.calibrated&&d.calibrated.length?" · calibrated: "+d.calibrated.join(", "):""}</span> <span class="mu">xG ${d.xg.home}–${d.xg.away} · form ${d.form.home} / ${d.form.away}</span></p>
  ${d.limited?`<p class="warn">Limited team history (n=${d.sample}): this estimate leans mostly on league averages and home advantage.</p>`:""}<h3>1X2 &amp; fair odds</h3><div class="pb"><i style="width:${x.home.prob}%;background:var(--ac)"></i><i style="width:${x.draw.prob}%;background:var(--mu)"></i><i style="width:${x.away.prob}%;background:var(--ok)"></i></div>
  <div class="g">${cell("Home",x.home)}${cell("Draw",x.draw)}${cell("Away",x.away)}</div>
  <h3>Halftime / Fulltime</h3>${d.htft.label?`<div class="g"><div class="c" title="${esc(d.htft.note)}"><span class="mu">${d.htft.label}</span>${pc(d.htft)}</div></div>`:'<span class="warn">Data Unavailable</span>'}

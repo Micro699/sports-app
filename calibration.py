@@ -28,6 +28,10 @@ def x12_with(maps, p3):
 def x12(p3): return x12_with(CAL["x12"], p3)
 def binary(kind, p): return _ap(CAL[kind], p)
 
+def applied():
+    """Markets whose live probabilities are currently being calibrated."""
+    return [k for k, v in (("1X2", CAL["x12"]), ("Over 2.5", CAL["over"]), ("BTTS", CAL["btts"])) if v]
+
 def fit_from(recs, min_matches=60):
     """recs: (p3, p_over, p_btts, o3, o_over, o_btts) per evaluated match."""
     if len(recs) < min_matches: return dict(x12=None, over=None, btts=None, n=0)

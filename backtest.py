@@ -7,7 +7,7 @@ Q = "SELECT * FROM matches WHERE state='post' AND hg IS NOT NULL AND ag IS NOT N
 def _res(r): return 0 if r["hg"] > r["ag"] else 1 if r["hg"] == r["ag"] else 2
 def _ll(p): return -math.log(max(p, 1e-9))
 
-def _walk(league, limit):
+def _walk(league, limit, params=None):
     by = {}
     for r in db().execute(Q): by.setdefault(r["league"], []).append(r)
     ev = sorted((r["date"], lg, i) for lg, rs in by.items() if league in ("all", lg) for i, r in enumerate(rs) if i >= 20)[-limit:]
@@ -19,7 +19,7 @@ def _walk(league, limit):
     for _, lg, i in ev:
         rs = by[lg]; r = rs[i]; tr = [x for x in rs[:i] if x["date"] < r["date"]]
         if len(tr) < 20: skipped += 1; continue
-        M = pm.build(tr, pm._dt(r["date"])); h, a = M["T"].get(r["home_id"]), M["T"].get(r["away_id"])
+        M = pm.build(tr, pm._dt(r["date"]), params); h, a = M["T"].get(r["home_id"]), M["T"].get(r["away_id"])
         if not h or not a or min(h["n"], a["n"]) < 3: skipped += 1; continue
         if lg not in rho_c or i - rho_c[lg][1] >= 25: rho_c[lg] = (pm.fit_rho(tr, M), i)
         lam, mu = pm.rates(M, h, a); g = pm.grid(lam, mu, rho_c[lg][0])
@@ -37,13 +37,36 @@ def _walk(league, limit):
         recs.append((p3, po, pb, o3, oo, ob))
     return A, cb, skipped, recs
 
-def refit():
-    """Learn the calibration maps from all stored history; called after each data refresh."""
-    cal.CAL.update(cal.fit_from(_walk("all", 800)[3])); cal.CAL["at"] = time.time()
+_T = {"at": 0.0, "info": None}
 
-def _check(recs):
-    if len(recs) < 100: return {"error": "Needs at least 100 evaluated matches to test calibration."}
-    k = int(len(recs) * 0.7); m = cal.fit_from(recs[:k], 1); te = recs[k:]; raw = [0.0] * 3; cl = [0.0] * 3
+def tune(limit=250):
+    """Choose decay half-life, shrinkage and shots-blend by walk-forward Brier score; keep defaults unless clearly better (>0.5%)."""
+    pm.load_sot(); default = dict(hl=60.0, k=4.0, w=0.0); best = bs = ds = None
+    for w in (0.0, 0.5):
+        for hl in (30.0, 60.0, 120.0):
+            for k in (2.0, 4.0, 8.0):
+                p = dict(hl=hl, k=k, w=w); A, _, _, recs = _walk("all", limit, p)
+                if len(recs) < 150: return
+                s = sum(A[x]["br"] / A[x]["n"] for x in A)
+                if p == default: ds = s
+                if bs is None or s < bs: best, bs = p, s
+    use = best if ds and bs < ds * 0.995 else default
+    pm.PARAMS.update(use); pm._MC.clear()
+    _T["info"] = {"params": use, "improvement_pct": round(100 * (1 - bs / ds), 2) if ds else 0.0}
+
+def refit():
+    """Retune the model (at most every 12h), then learn calibration maps and keep ONLY those that help on held-out matches."""
+    if time.time() - _T["at"] > 12 * 3600: tune(); _T["at"] = time.time()
+    pm.load_sot()
+    recs = _walk("all", 800)[3]; m = cal.fit_from(recs); c1, c2 = _check(recs, 0.7), _check(recs, 0.5)
+    ok = {} if "error" in c1 or "error" in c2 else {a["market"]: a["gain"] > 0.5 and b["gain"] > 0.5 for a, b in zip(c1["markets"], c2["markets"])}
+    for market, key in (("1X2", "x12"), ("Over 2.5", "over"), ("BTTS", "btts")):
+        if not ok.get(market): m[key] = None
+    cal.CAL.update(m); cal.CAL["at"] = time.time(); pm._MC.clear()
+
+def _check(recs, frac=0.7):
+    if len(recs) < 100: return {"error": "Needs at least 100 evaluated matches to test calibration. It stays off until then."}
+    k = int(len(recs) * frac); m = cal.fit_from(recs[:k], 1); te = recs[k:]; raw = [0.0] * 3; cl = [0.0] * 3
     bs = lambda ps, os_: sum((p - o) ** 2 for p, o in zip(ps, os_))
     for r in te:
         c3 = cal.x12_with(m["x12"], r[0]); raw[0] += bs(r[0], r[3]); cl[0] += bs(c3, r[3])
@@ -62,6 +85,6 @@ def run(league="all", limit=400):
     sk = mk[0]["skill"] or 0
     verdict = ("Sample too small to judge (under 100 matches)." if N < 100 else "Beats the naive league-average baseline." if sk > 1 else
                "About equal to the naive league-average baseline." if sk > -1 else "Worse than the naive league-average baseline.")
-    return {"evaluated": N, "skipped": skipped, "markets": mk, "verdict": verdict, "calcheck": _check(recs),
+    return {"evaluated": N, "skipped": skipped, "markets": mk, "verdict": verdict, "calcheck": _check(recs), "applied": cal.applied(), "params": dict(pm.PARAMS), "tuned": _T["info"],
             "calibration": [{"bin": f"{10*j}-{10*j+10}%", "n": c[0], "pred": round(100 * c[1] / c[0], 1) if c[0] else None,
                              "obs": round(100 * c[2] / c[0], 1) if c[0] else None} for j, c in enumerate(cb)]}

@@ -37,7 +37,7 @@ def backtest_api():
 def health():
     with df.db() as c:
         n, post, done = (c.execute(s).fetchone()[0] for s in ("SELECT COUNT(*) FROM matches", "SELECT COUNT(*) FROM matches WHERE state='post'", "SELECT COUNT(*) FROM done"))
-    return jsonify(matches=n, finished=post, summaries=done, calibration_matches=bt.cal.CAL["n"])
+    return jsonify(matches=n, finished=post, summaries=done, calibration_matches=bt.cal.CAL["n"], calibrated=bt.cal.applied(), params=pm.PARAMS)
 
 @app.get("/api/leagues")
 def leagues(): return jsonify(df.LEAGUES)
@@ -53,8 +53,7 @@ def matches():
     w = " AND ".join(where)
     with df.db() as c:
         total = c.execute(f"SELECT COUNT(*) FROM matches WHERE {w}", args).fetchone()[0]
-        rows = c.execute(f"SELECT * FROM matches WHERE {w} ORDER BY date, league, event_id LIMIT ? OFFSET ?",
-                         args + [per, (page - 1) * per]).fetchall()
+        rows = c.execute(f"SELECT * FROM matches WHERE {w} ORDER BY date, league, event_id LIMIT ? OFFSET ?", args + [per, (page - 1) * per]).fetchall()
     return jsonify(items=[dict(r) for r in rows], total=total, page=page, per_page=per, pages=max(1, -(-total // per)))
 
 @app.get("/api/predict/<league>/<eid>")
